@@ -162,6 +162,51 @@ resource "github_repository" "test" {
 		})
 	})
 
+	t.Run("reads_merge_settings_of_archived_repositories", func(t *testing.T) {
+		t.Parallel()
+
+		randomID := acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum)
+		testRepoName := fmt.Sprintf("%s%s", testResourcePrefix, randomID)
+
+		config := `
+resource "github_repository" "test" {
+	name                        = "%s"
+	archived                    = %s
+	visibility                  = "%s"
+	allow_merge_commit          = false
+	allow_squash_merge          = true
+	allow_rebase_merge          = false
+	delete_branch_on_merge      = true
+	squash_merge_commit_title   = "PR_TITLE"
+	squash_merge_commit_message = "PR_BODY"
+}
+`
+
+		resource.Test(t, resource.TestCase{
+			ProviderFactories: providerFactories,
+			Steps: []resource.TestStep{
+				{
+					Config: fmt.Sprintf(config, testRepoName, "false", testAccConf.testRepositoryVisibility),
+				},
+				{
+					// Fails with a non-empty plan if the merge settings aren't read once archived
+					Config: fmt.Sprintf(config, testRepoName, "true", testAccConf.testRepositoryVisibility),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr("github_repository.test", "archived", "true"),
+						resource.TestCheckResourceAttr("github_repository.test", "allow_merge_commit", "false"),
+						resource.TestCheckResourceAttr("github_repository.test", "squash_merge_commit_title", "PR_TITLE"),
+					),
+				},
+				{
+					ResourceName:            "github_repository.test",
+					ImportState:             true,
+					ImportStateVerify:       true,
+					ImportStateVerifyIgnore: []string{"auto_init", "etag", "vulnerability_alerts", "ignore_vulnerability_alerts_during_read", "archive_on_destroy"},
+				},
+			},
+		})
+	})
+
 	t.Run("manages_the_project_feature_for_a_repository", func(t *testing.T) {
 		t.Parallel()
 
